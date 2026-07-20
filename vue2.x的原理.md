@@ -1,0 +1,15 @@
+## vue2.x的原理
+
+本质是通过 Object.defineProperty 做数据劫持，然后通过发布-订阅模式，由Observer、Dep、Watcher 三个角色协作完成的。
+Observer负责把数据变成可观测，每个属性里面藏着一个dep
+dep是一个订阅中心，存着一堆watcher
+watcher是负责干活的，必须渲染watcher负责更新视图
+
+当 new Vue的时候Observer就遍历data，用defineProperty把里面的数据转成getter/setter，同时在闭包里面生成一个dep实例
+接着模板编译成渲染函数，创建一个渲染watcher。这个watcher一创建就会把自己放到全局的dep.target上，然后去执行渲染函数。渲染函数里读到data里面设置的数据，会触发getter，getter会立刻触发dep.depend函数，把当前的watcher收进自己的subs里。收完dep.target恢复成功，这就是依赖收集。
+后面修改了data里面数据，触发setter，它发现数据变了，就调用dep.notify函数。遍历subs，通知里面的watcher调用update。
+这里的更新不是立刻更dom，而是会在一个更新队列里面，然后调用nextTick。nextTick调用promise.then的等微任务，在当前同步代码跑完后，再把队列里面的watcher依次执行。最终重新执行渲染函数，更新dom
+
+由于defineProperty不能劫持索引和length，vue2对数组做了另外的处理，重写了7个变异办法，像push，pop，在调用原方法后手动派发更新，并对新增元素走一遍Observe。所以通过所以修改，或者修改length不能触发响应
+
+同样的，初始化时没定义的属性就没有getter/setter，所以一样不能触发响应式，需要通过$set才可以。
